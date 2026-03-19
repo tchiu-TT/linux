@@ -29,12 +29,39 @@ static struct kmem_cache *riscv_v_kernel_cachep;
 unsigned long riscv_v_vsize __read_mostly;
 EXPORT_SYMBOL_GPL(riscv_v_vsize);
 
+/*
+ * Context memory is not coherent to register when sstatus.vs is set to INITIAL. This function
+ * take the INITIAL state into consideration and reflect the nulled state into context memory.
+ * Assume the target task is not actively running when tsk != current
+ */
 void riscv_v_ucontext_save(struct task_struct *tsk)
 {
+	struct __riscv_v_ext_state *vstate = &tsk->thread.vstate;
+
+	/*
+	 * Do not set vstate as clean when it is INITIAL, otherwise we lose track of the nulled
+	 * state in ptrace.
+	 */
 	if (tsk == current) {
 		get_cpu_vector_context();
-		riscv_v_vstate_save(current);
+		if (tsk->thread.sr_vs == SR_INITIAL) {
+			riscv_v_enable();
+			__riscv_v_vstate_discard();
+			__riscv_v_vstate_save(vstate, vstate->datap);
+			riscv_v_disable();
+		} else {
+			riscv_v_vstate_save(current);
+		}
 		put_cpu_vector_context();
+	} else if (tsk->thread.sr_vs == SR_INITIAL) {
+		/*
+		 * If we are not current and VS == INITIAL, null out the context memory for tsk
+		 * using kernel mode vector.
+		 */
+		kernel_vector_begin();
+		__riscv_v_vstate_discard();
+		__riscv_v_vstate_save(vstate, vstate->datap);
+		kernel_vector_end();
 	}
 }
 
@@ -230,7 +257,7 @@ bool riscv_v_first_use_handler(struct pt_regs *regs)
 		return true;
 	}
 
-	riscv_v_vstate_on(current);
+	__riscv_v_vstate_clean(current);
 	riscv_v_vstate_set_restore(current);
 
 	return true;

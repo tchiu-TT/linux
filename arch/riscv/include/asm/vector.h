@@ -101,7 +101,7 @@ static inline void riscv_v_vstate_off(struct task_struct *tsk)
 	tsk->thread.sr_vs = SR_OFF;
 }
 
-static inline void riscv_v_vstate_on(struct task_struct *tsk)
+static inline void riscv_v_vstate_init(struct task_struct *tsk)
 {
 	tsk->thread.sr_vs = SR_INITIAL;
 }
@@ -292,15 +292,15 @@ static inline void __riscv_v_vstate_discard(void)
 		"vsetvl		%0, x0, %1\n\t"
 		".option pop\n\t"
 		: "=&r" (vl) : "r" (vtype_inval));
-}
 
-static inline void riscv_v_vstate_discard(void)
-{
-	if (riscv_v_vstate_query(current)) {
-		riscv_v_enable();
-		__riscv_v_vstate_discard();
-		riscv_v_disable();
-		__riscv_v_vstate_dirty(current);
+	if (has_xtheadvector()) {
+		unsigned long status = csr_read_set(CSR_STATUS, SR_FS_DIRTY);
+
+		csr_write(CSR_VXRM, 0);
+		csr_write(CSR_VXSAT, 0);
+		csr_write(CSR_STATUS, status);
+	} else {
+		csr_write(CSR_VCSR, 0);
 	}
 }
 
@@ -321,20 +321,25 @@ static inline void riscv_v_vstate_restore(struct task_struct *tsk)
 	struct __riscv_v_ext_state *vstate = &tsk->thread.vstate;
 
 	WARN_ON_ONCE(preemptible());
-
-	if (riscv_v_vstate_query(tsk)) {
-		riscv_v_enable();
+	riscv_v_enable();
+	if (tsk->thread.sr_vs == SR_INITIAL)
+		__riscv_v_vstate_discard();
+	else if (tsk->thread.sr_vs == SR_CLEAN)
 		__riscv_v_vstate_restore(vstate, vstate->datap);
-		riscv_v_disable();
-		__riscv_v_vstate_clean(tsk);
-	}
+	riscv_v_disable();
 }
 
 static inline void riscv_v_vstate_set_restore(struct task_struct *tsk)
 {
-	if (riscv_v_vstate_query(tsk)) {
+	if (riscv_v_vstate_query(tsk))
 		set_tsk_thread_flag(tsk, TIF_RISCV_V_DEFER_RESTORE);
-		riscv_v_vstate_on(tsk);
+}
+
+static inline void riscv_v_vstate_discard(void)
+{
+	if (current->thread.sr_vs > SR_INITIAL) {
+		riscv_v_vstate_set_restore(current);
+		riscv_v_vstate_init(current);
 	}
 }
 
@@ -402,6 +407,7 @@ static inline void __switch_to_vector(struct task_struct *prev,
 			riscv_preempt_v_set_restore(next);
 		}
 	} else {
+		/* VS is never DIRTY at this point, there's no need to alter vstate here */
 		riscv_v_vstate_set_restore(next);
 	}
 }
@@ -427,7 +433,7 @@ static inline bool riscv_v_vstate_ctrl_user_allowed(void) { return false; }
 #define riscv_v_vstate_restore(tsk)		do {} while (0)
 #define __switch_to_vector(__prev, __next)	do {} while (0)
 #define riscv_v_vstate_off(tsk)			do {} while (0)
-#define riscv_v_vstate_on(tsk)			do {} while (0)
+#define riscv_v_vstate_init(tsk)		do {} while (0)
 #define riscv_v_thread_free(tsk)		do {} while (0)
 #define  riscv_v_setup_ctx_cache()		do {} while (0)
 #define riscv_v_thread_alloc(tsk)		do {} while (0)

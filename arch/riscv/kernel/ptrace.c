@@ -225,6 +225,10 @@ static int riscv_vr_set(struct task_struct *target,
 	if (!riscv_v_vstate_query(target))
 		return -ENODATA;
 
+	/* Silently drop the modification to tracee as no vreg lives across a syscall */
+	if (target->thread.sr_vs == SR_INITIAL)
+		return 0;
+
 	/* Copy rest of the vstate except datap */
 	memset(&ptrace_vstate, 0, sizeof(ptrace_vstate));
 	ret = user_regset_copyin(&pos, &count, &kbuf, &ubuf, &ptrace_vstate, 0,

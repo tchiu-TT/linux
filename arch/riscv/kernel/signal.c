@@ -119,11 +119,21 @@ static long __restore_v_state(struct pt_regs *regs, void __user *sc_vec)
 	/*
 	 * Mark the vstate as clean prior performing the actual copy,
 	 * to avoid getting the vstate incorrectly clobbered by the
-	 *  discarded vector state.
+	 * discarded vector state.
+	 *
+	 * This also allows user to modify vregs through the signal
+	 * interface at a syscall stop. e.g. to support user space
+	 * context switching.
+	 *
+	 * Since we are marking vstate as CLEAN unconditionally, and
+	 * we always enter this section with VS as INITIAL due to
+	 * _discard(), we don't bother the extra cost of guarding this
+	 * with get/set_cpu_vector_context(). When a BH comes and the
+	 * kernel runs kernel-mode vector within, VS always remains its
+	 * original state here even without the guard.
 	 */
-	preempt_disable();
 	riscv_v_vstate_set_restore(current);
-	preempt_enable();
+	__riscv_v_vstate_clean(current);
 
 	/* Copy everything of __sc_riscv_v_state except datap. */
 	err = __copy_from_user(&current->thread.vstate, &state->v_state,
