@@ -141,13 +141,24 @@ SYM_CODE_START(handle_exception)
 	 * Disable user-mode memory access as it should only be set in the
 	 * actual user copy routines.
 	 *
-	 * Disable the FPU/Vector to detect illegal usage of floating point
+	 * Disable the FPU to detect illegal usage of floating point
 	 * or vector in kernel space.
 	 */
+#ifdef CONFIG_RISCV_VSTATE_DEBUG
 	li t0, SR_SUM | SR_FS_VS
+#else
+	li t0, SR_SUM | SR_FS
+#endif
 
 	REG_L s0, TASK_TI_USER_SP(tp)
 	csrrc s1, CSR_STATUS, t0
+#ifndef CONFIG_RISCV_VSTATE_DEBUG
+	andi t0, s1, SR_VS
+	bnez t0, v_enabled
+	li a0, SR_VS_INITIAL
+	csrs CSR_STATUS, a0
+v_enabled:
+#endif
 	csrr s2, CSR_EPC
 	csrr s3, CSR_TVAL
 	csrr s4, CSR_CAUSE

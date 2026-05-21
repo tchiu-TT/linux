@@ -141,10 +141,16 @@ secondary_start_sbi:
 	load_global_pointer
 
 	/*
-	 * Disable FPU & VECTOR to detect illegal usage of
-	 * floating point or vector in kernel space
+	 * Disable FPU to detect illegal usage of
+	 * floating point in kernel space
 	 */
+#ifdef CONFIG_RISCV_VSTATE_DEBUG
 	li t0, SR_FS_VS
+#else
+	li t0, SR_VS_INITIAL
+	csrs CSR_STATUS, t0
+	li t0, SR_FS
+#endif
 	csrc CSR_STATUS, t0
 
 	/* Set trap vector to spin forever to help debug */
@@ -242,11 +248,15 @@ SYM_CODE_START(_start_kernel)
 	load_global_pointer
 
 	/*
-	 * Disable FPU & VECTOR to detect illegal usage of
-	 * floating point or vector in kernel space
+	 * Disable FPU to detect illegal usage of
+	 * floating point in kernel space
 	 */
 	li t0, SR_FS_VS
-	csrc CSR_STATUS, t0
+	csrrc t1, CSR_STATUS, t0
+#ifndef CONFIG_RISCV_VSTATE_DEBUG
+	ori t0, t1, SR_VS_INITIAL
+	csrs CSR_STATUS, t0
+#endif
 
 #ifdef CONFIG_RISCV_BOOT_SPINWAIT
 	li t0, CONFIG_NR_CPUS

@@ -651,6 +651,15 @@ config RISCV_ISA_V_UCOPY_THRESHOLD
 	  Prefer using vectorized copy_to_user()/copy_from_user() when the
 	  workload size exceeds this value.
 
+config RISCV_VSTATE_DEBUG
+	bool "Debug Vector enable status in the kernel space"
+	default n
+	help
+	  Say Y here if you want to catch illegal use of Vector in the kernel
+	  space. This config turns off V when entering the kernel space and the
+	  kernel is responsible for switching on/off VS when needed. This rougly
+	  adds ~30 ns latency for getpid on blackhole x280 when userspace uses V.
+
 config RISCV_ISA_V_PREEMPTIVE
 	bool "Run kernel-mode Vector with kernel preemption"
 	depends on PREEMPTION
