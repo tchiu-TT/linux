@@ -218,7 +218,6 @@ static inline void __riscv_v_vstate_save(struct __riscv_v_ext_state *save_to,
 {
 	unsigned long vl;
 
-	__vstate_csr_save(save_to);
 	if (has_xtheadvector()) {
 		asm volatile (
 			"mv t0, %0\n\t"
@@ -236,7 +235,6 @@ static inline void __riscv_v_vstate_save(struct __riscv_v_ext_state *save_to,
 			".option push\n\t"
 			".option arch, +zve32x\n\t"
 			"vsetvli	%0, x0, e8, m8, ta, ma\n\t"
-			"vse8.v		v0, (%1)\n\t"
 			"add		%1, %1, %0\n\t"
 			"vse8.v		v8, (%1)\n\t"
 			"add		%1, %1, %0\n\t"
@@ -270,7 +268,6 @@ static inline void __riscv_v_vstate_restore(struct __riscv_v_ext_state *restore_
 			".option push\n\t"
 			".option arch, +zve32x\n\t"
 			"vsetvli	%0, x0, e8, m8, ta, ma\n\t"
-			"vle8.v		v0, (%1)\n\t"
 			"add		%1, %1, %0\n\t"
 			"vle8.v		v8, (%1)\n\t"
 			"add		%1, %1, %0\n\t"
@@ -280,7 +277,6 @@ static inline void __riscv_v_vstate_restore(struct __riscv_v_ext_state *restore_
 			".option pop\n\t"
 			: "=&r" (vl) : "r" (datap) : "memory");
 	}
-	__vstate_csr_restore(restore_from);
 }
 
 static inline void __riscv_v_vstate_discard(void)
@@ -389,11 +385,9 @@ static inline void __switch_to_vector(struct task_struct *prev,
 
 	if (riscv_preempt_v_started(prev)) {
 		if (!(current->thread.riscv_v_flags & RISCV_V_CTX_DEPTH_MASK)) { 
-			WARN_ON(prev->thread.riscv_v_flags & RISCV_V_CTX_DEPTH_MASK);
 			riscv_v_disable();
 			prev->thread.riscv_v_flags |= RISCV_PREEMPT_V_IN_SCHEDULE;
-		}
-		if (riscv_preempt_v_dirty(prev)) {
+		} else if (riscv_preempt_v_dirty(prev)) {
 			riscv_v_enable();
 			__riscv_v_vstate_save(&prev->thread.kernel_vstate,
 					      prev->thread.kernel_vstate.datap);

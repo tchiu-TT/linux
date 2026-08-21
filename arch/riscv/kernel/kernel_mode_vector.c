@@ -183,35 +183,60 @@ static int riscv_v_start_kernel_context(void)
 	/* Transfer the ownership of V from user to kernel, then save */
 	get_cpu_vector_context();
 	__riscv_flush_vector_context();
-	riscv_v_start(RISCV_PREEMPT_V);
 	put_cpu_vector_context();
+	riscv_v_start(RISCV_PREEMPT_V);
 	return 0;
 }
 
 /* low-level V context handling code, called with irq disabled */
 asmlinkage void riscv_v_context_nesting_start(struct pt_regs *regs)
 {
+	unsigned long vl, vs;
 	int depth;
 
-	if (!riscv_preempt_v_started(current))
+	vs = regs->status & SR_VS;
+	if (regs->cause == 8 || vs == SR_VS_INITIAL || vs == SR_VS_OFF)
 		return;
+
+	regs->vstart = csr_read(CSR_VSTART);
+	regs->vtype = csr_read(CSR_VTYPE);
+	regs->vl = csr_read(CSR_VL);
+	regs->vcsr = csr_read(CSR_VCSR);
+
+	asm volatile (
+		".option push\n\t"
+		".option arch, +zve32x\n\t"
+		"vsetvli	%0, x0, e8, m8, ta, ma\n\t"
+		"vse8.v		v0, (%1)\n\t"
+		".option pop\n\t"
+		: "=&r" (vl) : "r" (regs->scratchpad) : "memory");
+
+	if (!riscv_preempt_v_started(current))
+		goto out;
 
 	depth = riscv_v_ctx_get_depth();
 	if (depth == 0 && __riscv_v_vstate_check(regs->status, DIRTY))
 		riscv_preempt_v_set_dirty();
 
 	riscv_v_ctx_depth_inc();
+out:
+	csr_clear(CSR_STATUS, SR_VS_CLEAN);
 }
 
 asmlinkage void riscv_v_context_nesting_end(struct pt_regs *regs)
 {
 	struct __riscv_v_ext_state *vstate = &current->thread.kernel_vstate;
+	unsigned long vl, vs;
 	u32 depth;
 
 	WARN_ON(!irqs_disabled());
 
-	if (!riscv_preempt_v_started(current))
+	vs = regs->status & SR_VS;
+	if (regs->cause == 8 || vs == SR_VS_INITIAL || vs == SR_VS_OFF)
 		return;
+
+	if (!riscv_preempt_v_started(current))
+		goto restore_last;
 
 	riscv_v_ctx_depth_dec();
 	depth = riscv_v_ctx_get_depth();
@@ -224,6 +249,26 @@ asmlinkage void riscv_v_context_nesting_end(struct pt_regs *regs)
 			riscv_preempt_v_reset_flags();
 		}
 	}
+
+restore_last:
+	asm volatile (
+		".option push\n\t"
+		".option arch, +zve32x\n\t"
+		"vsetvli	%0, x0, e8, m8, ta, ma\n\t"
+		"vle8.v		v0, (%1)\n\t"
+		".option pop\n\t"
+		: "=&r" (vl) : "r" (regs->scratchpad) : "memory");
+
+	asm volatile (
+		".option push\n\t"
+		".option arch, +zve32x\n\t"
+		"vsetvl	 x0, %2, %1\n\t"
+		".option pop\n\t"
+		"csrw	" __stringify(CSR_VSTART) ", %0\n\t"
+		: : "r" (regs->vstart), "r" (regs->vtype), "r" (regs->vl));
+
+	csr_write(CSR_VCSR, regs->vcsr);
+
 }
 #else
 #define riscv_v_start_kernel_context()		(-ENOENT)

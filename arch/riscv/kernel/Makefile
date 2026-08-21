@@ -43,6 +43,9 @@ CFLAGS_sbi_ecall.o += -D__NO_FORTIFY
 endif
 endif
 
+CFLAGS_REMOVE_kernel_mode_vector.o = $(KBUILD_MARCH)
+CFLAGS_kernel_mode_vector.o += $(KBUILD_MARCH_nov)
+
 always-$(KBUILD_BUILTIN) += vmlinux.lds
 
 obj-y	+= head.o

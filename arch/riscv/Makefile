@@ -85,10 +85,20 @@ riscv-march-$(CONFIG_TOOLCHAIN_HAS_ZABHA) := $(riscv-march-y)_zabha
 # matching non-v and non-multi-letter extensions out with the filter ([^v_]*)
 KBUILD_CFLAGS += -march=$(shell echo $(riscv-march-y) | sed -E 's/(rv32ima|rv64ima)fd([^v_]*)v?/\1\2/')
 
+KBUILD_MARCH = -march=$(subst fd,,$(riscv-march-y))
+KBUILD_MARCH_nov = -march=$(shell echo $(riscv-march-y) | sed -E 's/(rv32ima|rv64ima)([^v_]*)v?/\1\2/')
+
 KBUILD_AFLAGS += -march=$(riscv-march-y)
 
-# For C code built with floating-point support, exclude V but keep F and D.
-CC_FLAGS_FPU  := -march=$(shell echo $(riscv-march-y) | sed -E 's/(rv32ima|rv64ima)([^v_]*)v?/\1\2/')
+# For C code built with floating-point support, keep F and D.
+KBUILD_CFLAGS += -march=$(subst fd,,$(riscv-march-y))
+
+KBUILD_CFLAGS += -mrvv-max-lmul=m2 \
+-ffixed-v8 -ffixed-v9 -ffixed-v10 -ffixed-v11 -ffixed-v12 -ffixed-v13 \
+-ffixed-v14 -ffixed-v15 -ffixed-v16 -ffixed-v17 -ffixed-v18 -ffixed-v19 \
+-ffixed-v20 -ffixed-v21 -ffixed-v22 -ffixed-v23 -ffixed-v24 -ffixed-v25 \
+-ffixed-v26 -ffixed-v27 -ffixed-v28 -ffixed-v29 -ffixed-v30 -ffixed-v31
+
 
 KBUILD_CFLAGS += -mno-save-restore
 

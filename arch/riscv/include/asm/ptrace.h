@@ -53,6 +53,11 @@ struct pt_regs {
 	unsigned long cause;
 	/* a0 value before the syscall */
 	unsigned long orig_a0;
+	unsigned long vstart;
+	unsigned long vl;
+	unsigned long vtype;
+	unsigned long vcsr;
+	unsigned long scratchpad[32];
 };
 
 #define PTRACE_SYSEMU			0x1f
