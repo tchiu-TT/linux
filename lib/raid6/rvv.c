@@ -13,6 +13,10 @@
 #include <linux/raid/pq.h>
 #include "rvv.h"
 
+#ifdef __riscv_vector
+#warning "This code must be built without compiler support for vector"
+#endif
+
 #define NSIZE	(riscv_v_vsize / 32) /* NSIZE = vlenb */
 
 static int rvv_has_vector(void)

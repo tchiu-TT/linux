@@ -416,6 +416,7 @@ static inline void __switch_to_vector(struct task_struct *prev,
 		/* VS is never DIRTY at this point, there's no need to alter vstate here */
 		riscv_v_vstate_set_restore(next, task_pt_regs(next));
 	}
+//	csr_write(CSR_VSTART, 0);
 }
 
 void riscv_v_vstate_ctrl_init(struct task_struct *tsk);

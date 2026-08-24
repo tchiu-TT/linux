@@ -332,17 +332,21 @@ ASM_NOKPROBE(handle_kernel_stack_overflow)
 #endif
 
 SYM_CODE_START(ret_from_fork_kernel_asm)
+	csrw vstart, zero
 	call schedule_tail
 	move a0, s1 /* fn_arg */
 	move a1, s0 /* fn */
 	move a2, sp /* pt_regs */
+	csrw vstart, zero
 	call ret_from_fork_kernel
 	j ret_from_exception
 SYM_CODE_END(ret_from_fork_kernel_asm)
 
 SYM_CODE_START(ret_from_fork_user_asm)
+	csrw vstart, zero
 	call schedule_tail
 	move a0, sp /* pt_regs */
+	csrw vstart, zero
 	call ret_from_fork_user
 	j ret_from_exception
 SYM_CODE_END(ret_from_fork_user_asm)
