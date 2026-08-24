@@ -99,8 +99,7 @@ KBUILD_CFLAGS += -march=$(subst fd,,$(riscv-march-y))
 CC_FLAGS_FPU := -march=$(riscv-march-y)
 
 KBUILD_CFLAGS += -mrvv-max-lmul=m2 \
--ffixed-v8 -ffixed-v9 -ffixed-v10 -ffixed-v11 -ffixed-v12 -ffixed-v13 \
--ffixed-v14 -ffixed-v15 -ffixed-v16 -ffixed-v17 -ffixed-v18 -ffixed-v19 \
+-ffixed-v16 -ffixed-v17 -ffixed-v18 -ffixed-v19 \
 -ffixed-v20 -ffixed-v21 -ffixed-v22 -ffixed-v23 -ffixed-v24 -ffixed-v25 \
 -ffixed-v26 -ffixed-v27 -ffixed-v28 -ffixed-v29 -ffixed-v30 -ffixed-v31
 

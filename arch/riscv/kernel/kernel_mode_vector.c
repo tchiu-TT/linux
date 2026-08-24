@@ -208,6 +208,9 @@ asmlinkage void riscv_v_context_nesting_start(struct pt_regs *regs)
 		".option arch, +zve32x\n\t"
 		"vsetvli	%0, x0, e8, m8, ta, ma\n\t"
 		"vse8.v		v0, (%1)\n\t"
+		"add		%1, %1, %0\n\t"
+		"vse8.v		v8, (%1)\n\t"
+		"add		%1, %1, %0\n\t"
 		".option pop\n\t"
 		: "=&r" (vl) : "r" (regs->scratchpad) : "memory");
 
@@ -256,6 +259,9 @@ restore_last:
 		".option arch, +zve32x\n\t"
 		"vsetvli	%0, x0, e8, m8, ta, ma\n\t"
 		"vle8.v		v0, (%1)\n\t"
+		"add		%1, %1, %0\n\t"
+		"vle8.v		v8, (%1)\n\t"
+		"add		%1, %1, %0\n\t"
 		".option pop\n\t"
 		: "=&r" (vl) : "r" (regs->scratchpad) : "memory");
 
