@@ -216,61 +216,11 @@ static __always_inline void __vstate_csr_restore(struct __riscv_v_ext_state *src
 static inline void __riscv_v_vstate_save(struct __riscv_v_ext_state *save_to,
 					 void *datap)
 {
-	unsigned long vl;
-
-	if (has_xtheadvector()) {
-		asm volatile (
-			"mv t0, %0\n\t"
-			THEAD_VSETVLI_T4X0E8M8D1
-			THEAD_VSB_V_V0T0
-			"add		t0, t0, t4\n\t"
-			THEAD_VSB_V_V8T0
-			"add		t0, t0, t4\n\t"
-			THEAD_VSB_V_V16T0
-			"add		t0, t0, t4\n\t"
-			THEAD_VSB_V_V24T0
-			: : "r" (datap) : "memory", "t0", "t4");
-	} else {
-		asm volatile (
-			".option push\n\t"
-			".option arch, +zve32x\n\t"
-			"vsetvli	%0, x0, e8, m8, ta, ma\n\t"
-			"vse8.v		v16, (%1)\n\t"
-			"add		%1, %1, %0\n\t"
-			"vse8.v		v24, (%1)\n\t"
-			".option pop\n\t"
-			: "=&r" (vl) : "r" (datap) : "memory");
-	}
 }
 
 static inline void __riscv_v_vstate_restore(struct __riscv_v_ext_state *restore_from,
 					    void *datap)
 {
-	unsigned long vl;
-
-	if (has_xtheadvector()) {
-		asm volatile (
-			"mv t0, %0\n\t"
-			THEAD_VSETVLI_T4X0E8M8D1
-			THEAD_VLB_V_V0T0
-			"add		t0, t0, t4\n\t"
-			THEAD_VLB_V_V8T0
-			"add		t0, t0, t4\n\t"
-			THEAD_VLB_V_V16T0
-			"add		t0, t0, t4\n\t"
-			THEAD_VLB_V_V24T0
-			: : "r" (datap) : "memory", "t0", "t4");
-	} else {
-		asm volatile (
-			".option push\n\t"
-			".option arch, +zve32x\n\t"
-			"vsetvli	%0, x0, e8, m8, ta, ma\n\t"
-			"vle8.v		v16, (%1)\n\t"
-			"add		%1, %1, %0\n\t"
-			"vle8.v		v24, (%1)\n\t"
-			".option pop\n\t"
-			: "=&r" (vl) : "r" (datap) : "memory");
-	}
 }
 
 static inline void __riscv_v_vstate_discard(void)
@@ -301,12 +251,6 @@ static inline void __riscv_v_vstate_discard(void)
 static inline void riscv_v_vstate_save(struct __riscv_v_ext_state *vstate,
 				       struct pt_regs *regs)
 {
-	if (__riscv_v_vstate_check(regs->status, DIRTY)) {
-		riscv_v_enable();
-		__riscv_v_vstate_save(vstate, vstate->datap);
-		riscv_v_disable();
-		__riscv_v_vstate_clean(regs);
-	}
 }
 
 static inline void riscv_v_vstate_restore(struct __riscv_v_ext_state *vstate,
@@ -375,36 +319,8 @@ static inline bool riscv_preempt_v_started(struct task_struct *task) { return fa
 static inline void __switch_to_vector(struct task_struct *prev,
 				      struct task_struct *next)
 {
-	struct pt_regs *regs;
-
-	if (riscv_preempt_v_started(prev)) {
-		if (!(current->thread.riscv_v_flags & RISCV_V_CTX_DEPTH_MASK)) { 
-			riscv_v_disable();
-			prev->thread.riscv_v_flags |= RISCV_PREEMPT_V_IN_SCHEDULE;
-		} else if (riscv_preempt_v_dirty(prev)) {
-			riscv_v_enable();
-			__riscv_v_vstate_save(&prev->thread.kernel_vstate,
-					      prev->thread.kernel_vstate.datap);
-			riscv_v_disable();
-			riscv_preempt_v_clear_dirty(prev);
-		}
-	} else {
-		regs = task_pt_regs(prev);
-		riscv_v_vstate_save(&prev->thread.vstate, regs);
-	}
-
-	if (riscv_preempt_v_started(next)) {
-		if (next->thread.riscv_v_flags & RISCV_PREEMPT_V_IN_SCHEDULE) {
-			next->thread.riscv_v_flags &= ~RISCV_PREEMPT_V_IN_SCHEDULE;
-			riscv_v_enable();
-		} else {
-			riscv_preempt_v_set_restore(next);
-		}
-	} else {
-		/* VS is never DIRTY at this point, there's no need to alter vstate here */
-		riscv_v_vstate_set_restore(next, task_pt_regs(next));
-	}
-//	csr_write(CSR_VSTART, 0);
+	/* VS is never DIRTY at this point, there's no need to alter vstate here */
+	riscv_v_vstate_set_restore(next, task_pt_regs(next));
 }
 
 void riscv_v_vstate_ctrl_init(struct task_struct *tsk);

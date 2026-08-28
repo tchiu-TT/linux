@@ -98,12 +98,6 @@ KBUILD_CFLAGS += -march=$(subst fd,,$(riscv-march-y))
 # The k3 config builds amdgpu's DML, which relies on CC_FLAGS_FPU.
 CC_FLAGS_FPU := -march=$(riscv-march-y)
 
-KBUILD_CFLAGS += -mrvv-max-lmul=m2 \
--ffixed-v16 -ffixed-v17 -ffixed-v18 -ffixed-v19 \
--ffixed-v20 -ffixed-v21 -ffixed-v22 -ffixed-v23 -ffixed-v24 -ffixed-v25 \
--ffixed-v26 -ffixed-v27 -ffixed-v28 -ffixed-v29 -ffixed-v30 -ffixed-v31
-
-
 KBUILD_CFLAGS += -mno-save-restore
 
 ifeq ($(CONFIG_CMODEL_MEDLOW),y)

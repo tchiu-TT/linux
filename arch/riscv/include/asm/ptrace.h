@@ -57,7 +57,7 @@ struct pt_regs {
 	unsigned long vl;
 	unsigned long vtype;
 	unsigned long vcsr;
-	unsigned long scratchpad[64];
+	unsigned long scratchpad[128];
 };
 
 #define PTRACE_SYSEMU			0x1f

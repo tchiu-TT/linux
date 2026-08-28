@@ -67,17 +67,6 @@ static inline void riscv_v_stop(u32 flags)
  */
 void get_cpu_vector_context(void)
 {
-	/*
-	 * disable softirqs so it is impossible for softirqs to nest
-	 * get_cpu_vector_context() when kernel is actively using Vector.
-	 */
-	if (!IS_ENABLED(CONFIG_PREEMPT_RT)) {
-		if (!irqs_disabled())
-			local_bh_disable();
-	} else {
-		preempt_disable();
-	}
-
 	riscv_v_start(RISCV_KERNEL_MODE_V);
 }
 EXPORT_SYMBOL_FOR_KVM(get_cpu_vector_context);
@@ -92,13 +81,6 @@ EXPORT_SYMBOL_FOR_KVM(get_cpu_vector_context);
 void put_cpu_vector_context(void)
 {
 	riscv_v_stop(RISCV_KERNEL_MODE_V);
-
-	if (!IS_ENABLED(CONFIG_PREEMPT_RT)) {
-		if (!irqs_disabled())
-			local_bh_enable();
-	} else {
-		preempt_enable();
-	}
 }
 EXPORT_SYMBOL_FOR_KVM(put_cpu_vector_context);
 
@@ -151,40 +133,15 @@ static inline u32 riscv_v_ctx_get_depth(void)
 
 static int riscv_v_stop_kernel_context(void)
 {
-	if (riscv_v_ctx_get_depth() != 0 || !riscv_preempt_v_started(current))
-		return 1;
-
-	riscv_preempt_v_clear_dirty(current);
 	riscv_v_stop(RISCV_PREEMPT_V);
 	return 0;
 }
 
 static int riscv_v_start_kernel_context(void)
 {
-	struct __riscv_v_ext_state *kvstate;
-
-	kvstate = &current->thread.kernel_vstate;
-	if (!kvstate->datap)
-		return -ENOENT;
-
-	if (riscv_preempt_v_started(current)) {
-		WARN_ON(riscv_v_ctx_get_depth() == 0);
-		get_cpu_vector_context();
-		if (riscv_preempt_v_dirty(current)) {
-			riscv_v_enable();
-			__riscv_v_vstate_save(kvstate, kvstate->datap);
-			riscv_v_disable();
-			riscv_preempt_v_clear_dirty(current);
-		}
-		riscv_preempt_v_set_restore(current);
-		return 0;
-	}
-
-	/* Transfer the ownership of V from user to kernel, then save */
-	get_cpu_vector_context();
-	__riscv_flush_vector_context();
-	put_cpu_vector_context();
 	riscv_v_start(RISCV_PREEMPT_V);
+
+	riscv_v_vstate_set_restore(current, task_pt_regs(current));
 	return 0;
 }
 
@@ -192,7 +149,6 @@ static int riscv_v_start_kernel_context(void)
 asmlinkage void riscv_v_context_nesting_start(struct pt_regs *regs)
 {
 	unsigned long vl, vs;
-	int depth;
 
 	vs = regs->status & SR_VS;
 	if (regs->cause == 8 || vs == SR_VS_INITIAL || vs == SR_VS_OFF)
@@ -211,26 +167,20 @@ asmlinkage void riscv_v_context_nesting_start(struct pt_regs *regs)
 		"add		%1, %1, %0\n\t"
 		"vse8.v		v8, (%1)\n\t"
 		"add		%1, %1, %0\n\t"
+		"vse8.v		v16, (%1)\n\t"
+		"add		%1, %1, %0\n\t"
+		"vse8.v		v24, (%1)\n\t"
 		".option pop\n\t"
 		: "=&r" (vl) : "r" (regs->scratchpad) : "memory");
 
-	if (!riscv_preempt_v_started(current))
-		goto out;
-
-	depth = riscv_v_ctx_get_depth();
-	if (depth == 0 && __riscv_v_vstate_check(regs->status, DIRTY))
-		riscv_preempt_v_set_dirty();
-
-	riscv_v_ctx_depth_inc();
+	/* We should save context to prev frame to utilize CLEAN */
 out:
 	csr_clear(CSR_STATUS, SR_VS_CLEAN);
 }
 
 asmlinkage void riscv_v_context_nesting_end(struct pt_regs *regs)
 {
-	struct __riscv_v_ext_state *vstate = &current->thread.kernel_vstate;
 	unsigned long vl, vs;
-	u32 depth;
 
 	WARN_ON(!irqs_disabled());
 
@@ -238,22 +188,6 @@ asmlinkage void riscv_v_context_nesting_end(struct pt_regs *regs)
 	if (regs->cause == 8 || vs == SR_VS_INITIAL || vs == SR_VS_OFF)
 		return;
 
-	if (!riscv_preempt_v_started(current))
-		goto restore_last;
-
-	riscv_v_ctx_depth_dec();
-	depth = riscv_v_ctx_get_depth();
-	if (depth == 0) {
-		if (riscv_preempt_v_restore(current)) {
-			riscv_v_enable();
-			__riscv_v_vstate_restore(vstate, vstate->datap);
-			riscv_v_disable();
-			__riscv_v_vstate_clean(regs);
-			riscv_preempt_v_reset_flags();
-		}
-	}
-
-restore_last:
 	asm volatile (
 		".option push\n\t"
 		".option arch, +zve32x\n\t"
@@ -262,6 +196,9 @@ restore_last:
 		"add		%1, %1, %0\n\t"
 		"vle8.v		v8, (%1)\n\t"
 		"add		%1, %1, %0\n\t"
+		"vle8.v		v16, (%1)\n\t"
+		"add		%1, %1, %0\n\t"
+		"vle8.v		v24, (%1)\n\t"
 		".option pop\n\t"
 		: "=&r" (vl) : "r" (regs->scratchpad) : "memory");
 
@@ -301,10 +238,7 @@ void kernel_vector_begin(void)
 
 	BUG_ON(!may_use_simd());
 
-	if (riscv_v_start_kernel_context()) {
-		get_cpu_vector_context();
-		__riscv_flush_vector_context();
-	}
+	riscv_v_start_kernel_context();
 
 	riscv_v_enable();
 }
@@ -326,7 +260,6 @@ void kernel_vector_end(void)
 
 	riscv_v_disable();
 
-	if (riscv_v_stop_kernel_context())
-		put_cpu_vector_context();
+	riscv_v_stop_kernel_context();
 }
 EXPORT_SYMBOL_GPL(kernel_vector_end);
