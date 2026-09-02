@@ -28,10 +28,8 @@ asmlinkage int enter_vector_usercopy(void *dst, void *src, size_t n,
 	if (!may_use_simd())
 		goto fallback;
 
-	kernel_vector_begin();
 	remain = enable_sum ? __asm_vector_usercopy(dst, src, n) :
 			      __asm_vector_usercopy_sum_enabled(dst, src, n);
-	kernel_vector_end();
 
 	if (remain) {
 		copied = n - remain;
