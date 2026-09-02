@@ -93,6 +93,11 @@ KBUILD_AFLAGS += -march=$(riscv-march-y)
 # For C code built with floating-point support, keep F and D.
 KBUILD_CFLAGS += -march=$(subst fd,,$(riscv-march-y))
 
+# For C code built with floating-point support, keep F and D -- and keep V too,
+# so FPU-flagged objects get autovectorized like the rest of the kernel.
+# The k3 config builds amdgpu's DML, which relies on CC_FLAGS_FPU.
+CC_FLAGS_FPU := -march=$(riscv-march-y)
+
 KBUILD_CFLAGS += -mrvv-max-lmul=m2 \
 -ffixed-v8 -ffixed-v9 -ffixed-v10 -ffixed-v11 -ffixed-v12 -ffixed-v13 \
 -ffixed-v14 -ffixed-v15 -ffixed-v16 -ffixed-v17 -ffixed-v18 -ffixed-v19 \
