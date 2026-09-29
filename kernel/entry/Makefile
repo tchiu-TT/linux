@@ -9,7 +9,7 @@ KCOV_INSTRUMENT := n
 # Branch profiling isn't noinstr-safe
 ccflags-$(CONFIG_TRACE_BRANCH_PROFILING) += -DDISABLE_BRANCH_PROFILING
 
-CFLAGS_REMOVE_common.o	 = -fstack-protector -fstack-protector-strong
+CFLAGS_REMOVE_common.o	 = -fstack-protector -fstack-protector-strong $(CC_FLAGS_AUTOVEC)
 CFLAGS_common.o		+= -fno-stack-protector
 
 obj-$(CONFIG_GENERIC_IRQ_ENTRY) 	+= common.o

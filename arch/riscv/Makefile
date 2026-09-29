@@ -86,12 +86,16 @@ riscv-march-$(CONFIG_TOOLCHAIN_HAS_ZABHA) := $(riscv-march-y)_zabha
 KBUILD_CFLAGS += -march=$(shell echo $(riscv-march-y) | sed -E 's/(rv32ima|rv64ima)fd([^v_]*)v?/\1\2/')
 
 KBUILD_MARCH = -march=$(subst fd,,$(riscv-march-y))
-KBUILD_MARCH_nov = -march=$(shell echo $(riscv-march-y) | sed -E 's/(rv32ima|rv64ima)([^v_]*)v?/\1\2/')
+# Remove it (CFLAGS_REMOVE_foo.o += $(CC_FLAGS_AUTOVEC)) to build an object
+# without autovectorization, leaving KBUILD_BASE_ISA as the effective -march.
+# Needed for code that may run while VS is off, e.g. the trap/IRQ entry path.
+CC_FLAGS_AUTOVEC := $(KBUILD_MARCH)
+export CC_FLAGS_AUTOVEC
 
 KBUILD_AFLAGS += -march=$(riscv-march-y)
 
 # For C code built with floating-point support, keep F and D.
-KBUILD_CFLAGS += -march=$(subst fd,,$(riscv-march-y))
+KBUILD_CFLAGS += $(KBUILD_MARCH)
 
 # For C code built with floating-point support, keep F and D -- and keep V too,
 # so FPU-flagged objects get autovectorized like the rest of the kernel.

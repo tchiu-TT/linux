@@ -43,8 +43,11 @@ CFLAGS_sbi_ecall.o += -D__NO_FORTIFY
 endif
 endif
 
-CFLAGS_REMOVE_kernel_mode_vector.o = $(KBUILD_MARCH)
-CFLAGS_kernel_mode_vector.o += $(KBUILD_MARCH_nov)
+# trap/IRQ handling and V context code may run with VS off: no autovec
+CFLAGS_REMOVE_kernel_mode_vector.o += $(CC_FLAGS_AUTOVEC)
+CFLAGS_REMOVE_vector.o += $(CC_FLAGS_AUTOVEC)
+CFLAGS_REMOVE_traps.o += $(CC_FLAGS_AUTOVEC)
+CFLAGS_REMOVE_irq.o += $(CC_FLAGS_AUTOVEC)
 
 always-$(KBUILD_BUILTIN) += vmlinux.lds
 
