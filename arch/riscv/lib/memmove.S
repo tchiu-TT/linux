@@ -5,6 +5,8 @@
 
 #include <linux/linkage.h>
 #include <asm/asm.h>
+#include <asm/asm-offsets.h>
+#include <asm/thread_info.h>
 
 #ifndef MEMMOVE
 # define MEMMOVE memmove
@@ -22,6 +24,12 @@
 #define vdata v0
 
 SYM_FUNC_START(__memmove)
+#if defined(CONFIG_RISCV_ISA_V_PREEMPTIVE) && !defined(__NO_RISCV_V_LAZY)
+	/* inside a lazy V window (V off since IRQ entry)? see thread_info.h */
+	REG_L	t0, TASK_TI_RISCV_V_LAZY(tp)
+	bnez	t0, .Lmemmove_lazy
+#endif
+.Lmemmove_vec:
 	/* There is nothing to do if we are copying zero bytes or DST == SRC.  */
 	beqz num, .Ldone
 	sub diff, dst, src
@@ -59,6 +67,16 @@ SYM_FUNC_START(__memmove)
 	bnez num, .Lbackward_copy_loop
 	ret
 
+#if defined(CONFIG_RISCV_ISA_V_PREEMPTIVE) && !defined(__NO_RISCV_V_LAZY)
+.Lmemmove_lazy:
+	/* never use V in the hardirq handler, only for big sizes otherwise */
+	andi	t0, t0, RISCV_V_LAZY_HARDIRQ
+	bnez	t0, 1f
+	li	t0, RISCV_V_LAZY_MEM_MIN
+	bgeu	num, t0, .Lmemmove_vec
+1:
+	tail	__memmove_scalar
+#endif
 SYM_FUNC_END(__memmove)
 SYM_FUNC_ALIAS_WEAK(memmove, __memmove)
 SYM_FUNC_ALIAS(__pi_memmove, __memmove)

@@ -11,6 +11,10 @@
 #include <linux/preempt.h>
 #include <linux/types.h>
 #include <linux/kvm_types.h>
+#include <linux/debugfs.h>
+#include <linux/printk.h>
+#include <linux/seq_file.h>
+#include <linux/atomic.h>
 
 #include <asm/vector.h>
 #include <asm/kvm_vcpu_vector.h>
@@ -188,20 +192,131 @@ static int riscv_v_start_kernel_context(void)
 	return 0;
 }
 
-/* low-level V context handling code, called with irq disabled */
-asmlinkage void riscv_v_context_nesting_start(struct pt_regs *regs)
-{
-	unsigned long vl, vs;
-	int depth;
+/*
+ * Autovectorized kernel code may keep live values in v0-v7 (plus vl/vtype/
+ * vstart/vcsr) at any point, so every trap that can interrupt it has to
+ * preserve them in its own pt_regs. Exceptions still do this eagerly. On the
+ * hard-irq path the save is deferred instead: VS is turned off at entry and
+ * the frame becomes the "lazy owner" in thread_info.riscv_v_lazy. The first
+ * vector instruction executed while the window is open traps into
+ * riscv_v_lazy_trap(), which saves the still-live vregs into the owner frame
+ * (not the trapping frame) and re-enables V. Traps taken inside the window
+ * keep VS off and point at the owner, so a vector use at any nesting level
+ * lands in the right frame. The window never survives a context switch, so
+ * a per-task owner is the same as a per-cpu one.
+ *
+ * Everything here runs with VS off and so is built without autovectorization.
+ */
+#define RISCV_V_FRAME_SAVED	BIT(0)	/* v0-v7 + vcsrs saved in this frame */
+#define RISCV_V_FRAME_LAZY	BIT(1)	/* hardirq frame owning a lazy window */
+#define RISCV_V_FRAME_NESTED	BIT(2)	/* trap taken inside a lazy window */
 
-	vs = regs->status & SR_VS;
-	if (regs->cause == 8 || vs == SR_VS_INITIAL || vs == SR_VS_OFF)
-		return;
+static __always_inline struct pt_regs *riscv_v_lazy_owner(void)
+{
+	return (struct pt_regs *)(current_thread_info()->riscv_v_lazy &
+				  ~(unsigned long)RISCV_V_LAZY_HARDIRQ);
+}
+
+static __always_inline void riscv_v_lazy_set_owner(struct pt_regs *regs)
+{
+	current_thread_info()->riscv_v_lazy = (unsigned long)regs;
+}
+
+#ifdef CONFIG_DEBUG_FS
+enum {
+	RISCV_V_LAZY_OPENED,		/* hardirq frames that deferred the save */
+	RISCV_V_LAZY_UNTOUCHED,		/* ... and returned without any V use */
+	RISCV_V_LAZY_TRAP_HARDIRQ,	/* closed by a V insn in hardirq */
+	RISCV_V_LAZY_TRAP_OTHER,	/* closed by a V insn in softirq/irq exit */
+	RISCV_V_LAZY_SWITCH,		/* closed by a context switch */
+	RISCV_V_LAZY_KVSTATE,		/* closed to restore preempt_v state */
+	RISCV_V_LAZY_NR_STATS,
+};
+
+static const char * const riscv_v_lazy_stat_names[] = {
+	"opened", "untouched", "trap_hardirq", "trap_other", "switch", "kvstate",
+};
+
+static DEFINE_PER_CPU(unsigned long [RISCV_V_LAZY_NR_STATS], riscv_v_lazy_stats);
+
+#define riscv_v_lazy_stat(i)	this_cpu_inc(riscv_v_lazy_stats[i])
+
+/* vector instructions that hit a lazy window in hardirq, by address */
+#define RISCV_V_LAZY_NR_SITES	128
+static struct {
+	unsigned long epc;
+	unsigned long ra;
+	atomic_long_t count;
+} riscv_v_lazy_sites[RISCV_V_LAZY_NR_SITES];
+
+/* returns true the first time a site is seen */
+static bool riscv_v_lazy_record_site(struct pt_regs *regs)
+{
+	int i;
+
+	for (i = 0; i < RISCV_V_LAZY_NR_SITES; i++) {
+		unsigned long epc = READ_ONCE(riscv_v_lazy_sites[i].epc);
+
+		if (!epc && !cmpxchg(&riscv_v_lazy_sites[i].epc, 0, regs->epc)) {
+			riscv_v_lazy_sites[i].ra = regs->ra;
+			atomic_long_inc(&riscv_v_lazy_sites[i].count);
+			return true;
+		}
+		if (READ_ONCE(riscv_v_lazy_sites[i].epc) == regs->epc) {
+			atomic_long_inc(&riscv_v_lazy_sites[i].count);
+			return false;
+		}
+	}
+	return false;
+}
+
+static int riscv_v_lazy_show(struct seq_file *m, void *v)
+{
+	int cpu, i;
+
+	for (i = 0; i < RISCV_V_LAZY_NR_STATS; i++) {
+		unsigned long sum = 0;
+
+		for_each_possible_cpu(cpu)
+			sum += per_cpu(riscv_v_lazy_stats, cpu)[i];
+		seq_printf(m, "%-14s %lu\n", riscv_v_lazy_stat_names[i], sum);
+	}
+	seq_puts(m, "\nhardirq V users (count site caller):\n");
+	for (i = 0; i < RISCV_V_LAZY_NR_SITES; i++) {
+		unsigned long epc = READ_ONCE(riscv_v_lazy_sites[i].epc);
+
+		if (!epc)
+			break;
+		seq_printf(m, "%10ld %pS %pS\n",
+			   atomic_long_read(&riscv_v_lazy_sites[i].count),
+			   (void *)epc, (void *)riscv_v_lazy_sites[i].ra);
+	}
+	return 0;
+}
+DEFINE_SHOW_ATTRIBUTE(riscv_v_lazy);
+
+static int __init riscv_v_lazy_debugfs_init(void)
+{
+	if (has_vector())
+		debugfs_create_file("riscv_v_lazy", 0400, NULL, NULL, &riscv_v_lazy_fops);
+	return 0;
+}
+late_initcall(riscv_v_lazy_debugfs_init);
+#else
+#define riscv_v_lazy_stat(i)			do {} while (0)
+static inline bool riscv_v_lazy_record_site(struct pt_regs *regs) { return true; }
+#endif
+
+/* Called with VS on */
+static __always_inline void riscv_v_frame_save(struct pt_regs *regs)
+{
+	unsigned long vl;
 
 	regs->vstart = csr_read(CSR_VSTART);
 	regs->vtype = csr_read(CSR_VTYPE);
 	regs->vl = csr_read(CSR_VL);
 	regs->vcsr = csr_read(CSR_VCSR);
+	csr_write(CSR_VSTART, 0);
 
 	asm volatile (
 		".option push\n\t"
@@ -211,46 +326,14 @@ asmlinkage void riscv_v_context_nesting_start(struct pt_regs *regs)
 		".option pop\n\t"
 		: "=&r" (vl) : "r" (regs->scratchpad) : "memory");
 
-	if (!riscv_preempt_v_started(current))
-		goto out;
-
-	depth = riscv_v_ctx_get_depth();
-	if (depth == 0 && __riscv_v_vstate_check(regs->status, DIRTY))
-		riscv_preempt_v_set_dirty();
-
-	riscv_v_ctx_depth_inc();
-out:
-	csr_clear(CSR_STATUS, SR_VS_CLEAN);
+	regs->vflags |= RISCV_V_FRAME_SAVED;
 }
 
-asmlinkage void riscv_v_context_nesting_end(struct pt_regs *regs)
+/* Called with VS on */
+static __always_inline void riscv_v_frame_restore(struct pt_regs *regs)
 {
-	struct __riscv_v_ext_state *vstate = &current->thread.kernel_vstate;
-	unsigned long vl, vs;
-	u32 depth;
+	unsigned long vl;
 
-	WARN_ON(!irqs_disabled());
-
-	vs = regs->status & SR_VS;
-	if (regs->cause == 8 || vs == SR_VS_INITIAL || vs == SR_VS_OFF)
-		return;
-
-	if (!riscv_preempt_v_started(current))
-		goto restore_last;
-
-	riscv_v_ctx_depth_dec();
-	depth = riscv_v_ctx_get_depth();
-	if (depth == 0) {
-		if (riscv_preempt_v_restore(current)) {
-			riscv_v_enable();
-			__riscv_v_vstate_restore(vstate, vstate->datap);
-			riscv_v_disable();
-			__riscv_v_vstate_clean(regs);
-			riscv_preempt_v_reset_flags();
-		}
-	}
-
-restore_last:
 	asm volatile (
 		".option push\n\t"
 		".option arch, +zve32x\n\t"
@@ -268,7 +351,170 @@ restore_last:
 		: : "r" (regs->vstart), "r" (regs->vtype), "r" (regs->vl));
 
 	csr_write(CSR_VCSR, regs->vcsr);
+}
 
+/* Close the lazy window of @owner: save its live vregs and turn V back on */
+static __always_inline void riscv_v_lazy_close(struct pt_regs *owner)
+{
+	csr_set(CSR_STATUS, SR_VS_INITIAL);
+	riscv_v_frame_save(owner);
+	riscv_v_lazy_set_owner(NULL);
+}
+
+/* Called from __switch_to_vector() when switching out inside a lazy window */
+notrace void riscv_v_lazy_flush(void)
+{
+	struct pt_regs *owner = riscv_v_lazy_owner();
+
+	if (owner) {
+		riscv_v_lazy_close(owner);
+		riscv_v_lazy_stat(RISCV_V_LAZY_SWITCH);
+	}
+}
+
+static __always_inline u32 riscv_v_fetch_kernel_insn(unsigned long epc)
+{
+	u32 insn = *(u16 *)epc;
+
+	if (GET_INSN_LENGTH(insn) == 4)
+		insn |= (u32)*(u16 *)(epc + 2) << 16;
+	return insn;
+}
+
+/*
+ * Illegal-instruction trap from the kernel: returns true if it was a vector
+ * instruction hitting a lazy window, in which case the window is closed and
+ * the instruction is retried with V on.
+ */
+asmlinkage notrace bool riscv_v_lazy_trap(struct pt_regs *regs)
+{
+	struct pt_regs *owner = riscv_v_lazy_owner();
+
+	if (!(regs->vflags & RISCV_V_FRAME_NESTED) || !owner ||
+	    WARN_ON_ONCE(owner != regs->vowner))
+		return false;
+
+	if (!insn_is_vector(riscv_v_fetch_kernel_insn(regs->epc)))
+		return false;
+
+	/* insn_is_vector() is out of line; don't save twice if it got closed */
+	if (riscv_v_lazy_owner() != owner)
+		return true;
+	riscv_v_lazy_close(owner);
+
+	if (!in_hardirq()) {
+		riscv_v_lazy_stat(RISCV_V_LAZY_TRAP_OTHER);
+		return true;
+	}
+
+	riscv_v_lazy_stat(RISCV_V_LAZY_TRAP_HARDIRQ);
+	if (riscv_v_lazy_record_site(regs)) {
+		/*
+		 * This trap may hit printk or a console driver with its locks
+		 * held (and without irqentry_nmi_enter()), so only store the
+		 * report and let the console output happen later.
+		 */
+		printk_deferred_enter();
+		pr_warn("riscv: vector instruction at %pS (ra %pS) in hardirq forces a V context save, avoid vector code in hardirq handlers\n",
+			(void *)regs->epc, (void *)regs->ra);
+		dump_stack();
+		printk_deferred_exit();
+	}
+	return true;
+}
+
+/* low-level V context handling code, called with irq disabled */
+asmlinkage notrace void riscv_v_context_nesting_start(struct pt_regs *regs)
+{
+	struct pt_regs *owner = riscv_v_lazy_owner();
+	unsigned long vs;
+	int depth;
+
+	regs->vflags = 0;
+	vs = regs->status & SR_VS;
+
+	if (owner && !user_mode(regs)) {
+		/*
+		 * The interrupted code runs inside a lazy window: nothing of
+		 * its own is live in V, and the vregs still belong to the
+		 * owner. Keep V off so any use here saves them to the owner.
+		 */
+		WARN_ON_ONCE(vs != SR_VS_OFF);
+		regs->vflags = RISCV_V_FRAME_NESTED;
+		regs->vowner = owner;
+		csr_clear(CSR_STATUS, SR_VS);
+		return;
+	}
+
+	if (regs->cause == EXC_SYSCALL || vs == SR_VS_INITIAL || vs == SR_VS_OFF)
+		return;
+
+	if (riscv_preempt_v_started(current)) {
+		depth = riscv_v_ctx_get_depth();
+		if (depth == 0 && __riscv_v_vstate_check(regs->status, DIRTY))
+			riscv_preempt_v_set_dirty();
+
+		riscv_v_ctx_depth_inc();
+	}
+
+	if (regs->cause & CAUSE_IRQ_FLAG) {
+		regs->vflags = RISCV_V_FRAME_LAZY;
+		riscv_v_lazy_set_owner(regs);
+		csr_clear(CSR_STATUS, SR_VS);
+		riscv_v_lazy_stat(RISCV_V_LAZY_OPENED);
+		return;
+	}
+
+	riscv_v_frame_save(regs);
+	csr_clear(CSR_STATUS, SR_VS_CLEAN);
+}
+
+asmlinkage notrace void riscv_v_context_nesting_end(struct pt_regs *regs)
+{
+	struct __riscv_v_ext_state *vstate = &current->thread.kernel_vstate;
+	u32 depth;
+
+	WARN_ON(!irqs_disabled());
+
+	if (regs->vflags & RISCV_V_FRAME_NESTED) {
+		/*
+		 * If the window got closed while we were here, V is live
+		 * again and the interrupted code must resume with it on.
+		 */
+		if (riscv_v_lazy_owner() != regs->vowner)
+			riscv_v_vstate_init(regs);
+		return;
+	}
+
+	if (!(regs->vflags & (RISCV_V_FRAME_SAVED | RISCV_V_FRAME_LAZY)))
+		return;
+
+	if (riscv_preempt_v_started(current)) {
+		riscv_v_ctx_depth_dec();
+		depth = riscv_v_ctx_get_depth();
+		if (depth == 0 && riscv_preempt_v_restore(current)) {
+			/* restoring kernel_vstate clobbers vl/vtype, save first */
+			if (riscv_v_lazy_owner() == regs) {
+				riscv_v_lazy_close(regs);
+				riscv_v_lazy_stat(RISCV_V_LAZY_KVSTATE);
+			}
+			riscv_v_enable();
+			__riscv_v_vstate_restore(vstate, vstate->datap);
+			riscv_v_disable();
+			__riscv_v_vstate_clean(regs);
+			riscv_preempt_v_reset_flags();
+		}
+	}
+
+	if (riscv_v_lazy_owner() == regs) {
+		/* V was never touched: vregs are intact, sret turns VS back on */
+		riscv_v_lazy_set_owner(NULL);
+		riscv_v_lazy_stat(RISCV_V_LAZY_UNTOUCHED);
+		return;
+	}
+
+	if (regs->vflags & RISCV_V_FRAME_SAVED)
+		riscv_v_frame_restore(regs);
 }
 #else
 #define riscv_v_start_kernel_context()		(-ENOENT)

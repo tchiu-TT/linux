@@ -73,6 +73,14 @@ struct thread_info {
 	 */
 	unsigned long		a0, a1, a2;
 #endif
+#ifdef CONFIG_RISCV_ISA_V_PREEMPTIVE
+	/*
+	 * The hardirq frame (struct pt_regs *) whose live vregs are not saved
+	 * yet because VS was turned off at IRQ entry, or 0. Bit 0 is set while
+	 * the hardirq handler runs, see RISCV_V_LAZY_HARDIRQ.
+	 */
+	unsigned long		riscv_v_lazy;
+#endif
 };
 
 #ifdef CONFIG_SHADOW_CALL_STACK
@@ -120,5 +128,14 @@ int arch_dup_task_struct(struct task_struct *dst, struct task_struct *src);
 #define TIF_RISCV_V_DEFER_RESTORE	17	/* restore Vector before returing to user */
 
 #define _TIF_RISCV_V_DEFER_RESTORE	BIT(TIF_RISCV_V_DEFER_RESTORE)
+
+/*
+ * thread_info.riscv_v_lazy: bit 0 marks the hardirq handler inside a lazy V
+ * window. V must not be used there; mem* fall back to scalar code. Outside
+ * the handler (softirq, IRQ exit) with the window open, mem* only use V for
+ * sizes of at least RISCV_V_LAZY_MEM_MIN, where it pays for the trap + save.
+ */
+#define RISCV_V_LAZY_HARDIRQ		1
+#define RISCV_V_LAZY_MEM_MIN		1024
 
 #endif /* _ASM_RISCV_THREAD_INFO_H */

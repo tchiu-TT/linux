@@ -57,6 +57,10 @@ struct pt_regs {
 	unsigned long vl;
 	unsigned long vtype;
 	unsigned long vcsr;
+	/* RISCV_V_FRAME_* flags, see kernel_mode_vector.c */
+	unsigned long vflags;
+	/* the lazy-V IRQ frame that owns the live vregs, for RISCV_V_FRAME_NESTED */
+	struct pt_regs *vowner;
 	unsigned long scratchpad[32];
 };
 

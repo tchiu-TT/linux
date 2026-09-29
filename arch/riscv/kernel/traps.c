@@ -391,7 +391,9 @@ static void noinstr handle_riscv_irq(struct pt_regs *regs)
 
 	irq_enter_rcu();
 	old_regs = set_irq_regs(regs);
+	riscv_v_lazy_hardirq_enter();
 	handle_arch_irq(regs);
+	riscv_v_lazy_hardirq_exit();
 	set_irq_regs(old_regs);
 	irq_exit_rcu();
 }

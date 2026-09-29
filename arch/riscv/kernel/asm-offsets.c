@@ -39,6 +39,9 @@ void asm_offsets(void)
 
 	OFFSET(TASK_TI_CPU, task_struct, thread_info.cpu);
 	OFFSET(TASK_TI_PREEMPT_COUNT, task_struct, thread_info.preempt_count);
+#ifdef CONFIG_RISCV_ISA_V_PREEMPTIVE
+	OFFSET(TASK_TI_RISCV_V_LAZY, task_struct, thread_info.riscv_v_lazy);
+#endif
 	OFFSET(TASK_TI_KERNEL_SP, task_struct, thread_info.kernel_sp);
 	OFFSET(TASK_TI_USER_SP, task_struct, thread_info.user_sp);
 #ifdef CONFIG_SHADOW_CALL_STACK

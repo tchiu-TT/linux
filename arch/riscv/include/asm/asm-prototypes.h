@@ -33,6 +33,7 @@ void xor_regs_5_(unsigned long bytes, unsigned long *__restrict p1,
 #ifdef CONFIG_RISCV_ISA_V_PREEMPTIVE
 asmlinkage void riscv_v_context_nesting_start(struct pt_regs *regs);
 asmlinkage void riscv_v_context_nesting_end(struct pt_regs *regs);
+asmlinkage bool riscv_v_lazy_trap(struct pt_regs *regs);
 #endif /* CONFIG_RISCV_ISA_V_PREEMPTIVE */
 
 #endif /* CONFIG_RISCV_ISA_V */

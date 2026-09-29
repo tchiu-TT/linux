@@ -198,6 +198,19 @@ v_enabled:
 	call do_irq
 	j ret_from_exception
 1:
+#ifdef CONFIG_RISCV_ISA_V_PREEMPTIVE
+	/*
+	 * A vector instruction hitting the V-off window of a hardirq: save
+	 * the live vregs and retry it, before any (autovectorized) generic
+	 * trap handling runs.
+	 */
+	li t0, EXC_INST_ILLEGAL
+	bne s4, t0, 4f
+	call riscv_v_lazy_trap
+	bnez a0, ret_from_exception
+	move a0, sp /* pt_regs */
+4:
+#endif
 	/* Handle other exceptions */
 	slli t0, s4, RISCV_LGPTR
 	la t1, excp_vect_table

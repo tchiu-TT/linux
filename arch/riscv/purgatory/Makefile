@@ -35,6 +35,9 @@ $(obj)/sha256.o: $(srctree)/lib/crypto/sha256.c FORCE
 CFLAGS_sha256.o := -D__DISABLE_EXPORTS -D__NO_FORTIFY
 CFLAGS_string.o := -D__DISABLE_EXPORTS
 CFLAGS_ctype.o := -D__DISABLE_EXPORTS
+# no task in tp and no scalar fallback here, see RISCV_V_LAZY_HARDIRQ
+AFLAGS_memcpy.o := -D__NO_RISCV_V_LAZY
+AFLAGS_memset.o := -D__NO_RISCV_V_LAZY
 
 # When profile-guided optimization is enabled, llvm emits two different
 # overlapping text sections, which is not supported by kexec. Remove profile

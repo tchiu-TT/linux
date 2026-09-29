@@ -4,6 +4,7 @@ obj-y			+= popcount.o
 lib-y			+= memcpy.o
 lib-y			+= memset.o
 lib-y			+= memmove.o
+lib-$(CONFIG_RISCV_ISA_V_PREEMPTIVE) += memcpy_scalar.o memset_scalar.o memmove_scalar.o
 ifeq ($(CONFIG_KASAN_GENERIC)$(CONFIG_KASAN_SW_TAGS),)
 lib-y			+= strcmp.o
 lib-y			+= strlen.o

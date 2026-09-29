@@ -370,18 +370,47 @@ static inline bool riscv_preempt_v_started(struct task_struct *task)
 	return !!(task->thread.riscv_v_flags & RISCV_PREEMPT_V);
 }
 
+void riscv_v_lazy_flush(void);
+
+/*
+ * Mark/unmark the hardirq handler inside a lazy V window (see
+ * RISCV_V_LAZY_HARDIRQ), so mem* can avoid V there with a single load.
+ */
+static __always_inline void riscv_v_lazy_hardirq_enter(void)
+{
+	unsigned long *lazy = &current_thread_info()->riscv_v_lazy;
+
+	if (*lazy)
+		*lazy |= RISCV_V_LAZY_HARDIRQ;
+}
+
+static __always_inline void riscv_v_lazy_hardirq_exit(void)
+{
+	current_thread_info()->riscv_v_lazy &= ~(unsigned long)RISCV_V_LAZY_HARDIRQ;
+}
+
 #else /* !CONFIG_RISCV_ISA_V_PREEMPTIVE */
 static inline bool riscv_preempt_v_dirty(struct task_struct *task) { return false; }
 static inline bool riscv_preempt_v_restore(struct task_struct *task) { return false; }
 static inline bool riscv_preempt_v_started(struct task_struct *task) { return false; }
 #define riscv_preempt_v_clear_dirty(tsk)	do {} while (0)
 #define riscv_preempt_v_set_restore(tsk)	do {} while (0)
+static inline void riscv_v_lazy_flush(void) { }
+static inline void riscv_v_lazy_hardirq_enter(void) { }
+static inline void riscv_v_lazy_hardirq_exit(void) { }
 #endif /* CONFIG_RISCV_ISA_V_PREEMPTIVE */
 
 static inline void __switch_to_vector(struct task_struct *prev,
 				      struct task_struct *next)
 {
 	struct pt_regs *regs;
+
+	/*
+	 * Switching out from an IRQ exit path whose lazily-disabled V was
+	 * never touched: save the live vregs to the IRQ frame now, next runs
+	 * with V on.
+	 */
+	riscv_v_lazy_flush();
 
 	if (riscv_preempt_v_started(prev)) {
 		if (!(current->thread.riscv_v_flags & RISCV_V_CTX_DEPTH_MASK)) { 
@@ -442,6 +471,8 @@ static inline bool riscv_v_vstate_ctrl_user_allowed(void) { return false; }
 #define put_cpu_vector_context()		do {} while (0)
 #define riscv_v_ucontext_save(tsk)		do {} while (0)
 #define riscv_v_vstate_set_restore(task, regs)	do {} while (0)
+#define riscv_v_lazy_hardirq_enter()		do {} while (0)
+#define riscv_v_lazy_hardirq_exit()		do {} while (0)
 
 #endif /* CONFIG_RISCV_ISA_V */
 
