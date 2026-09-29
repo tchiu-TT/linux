@@ -109,6 +109,16 @@ KBUILD_CFLAGS += -mrvv-max-lmul=m2 \
 -ffixed-v26 -ffixed-v27 -ffixed-v28 -ffixed-v29 -ffixed-v30 -ffixed-v31
 
 
+# Straight-line (SLP) vectorization and inline vector mem* expansion only
+# turn 2-4 adjacent stores or small fixed-size mem* into a few vector insns.
+# That gains little, but anywhere in a hardirq handler it costs a lazy V trap
+# + save (see RISCV_V_LAZY_HARDIRQ). Keep loop vectorization; small fixed-size
+# mem* are expanded as scalar, the rest calls the V-window aware mem*.
+# RISCV_AUTOVEC_SLP=y restores the compiler default.
+ifneq ($(RISCV_AUTOVEC_SLP),y)
+KBUILD_CFLAGS += -fno-tree-slp-vectorize -mstringop-strategy=scalar
+endif
+
 KBUILD_CFLAGS += -mno-save-restore
 
 ifeq ($(CONFIG_CMODEL_MEDLOW),y)
