@@ -29,6 +29,15 @@ static struct kmem_cache *riscv_v_kernel_cachep;
 unsigned long riscv_v_vsize __read_mostly;
 EXPORT_SYMBOL_GPL(riscv_v_vsize);
 
+void riscv_v_ucontext_save(struct task_struct *tsk)
+{
+	if (tsk == current) {
+		get_cpu_vector_context();
+		riscv_v_vstate_save(current);
+		put_cpu_vector_context();
+	}
+}
+
 int riscv_v_setup_vsize(void)
 {
 	unsigned long this_vsize;
