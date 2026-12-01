@@ -2,6 +2,13 @@
 #ifndef __ASM_ALTERNATIVE_MACROS_H
 #define __ASM_ALTERNATIVE_MACROS_H
 
+#include <linux/wordpart.h>
+#define PATCH_ID_CPUFEATURE_ID(p)		lower_16_bits(p)
+#define PATCH_ID_CPUFEATURE_VALUE(p)		(upper_16_bits(p) & 0x0FFF)
+#define PATCH_ID_BOOTCFG_VALUE(p)		(upper_16_bits(p) >> 12)
+
+#define RISCV_BOOTCFG_SHIFT			28
+
 #ifdef __ASSEMBLER__
 
 .macro ALT_ENTRY oldptr newptr vendor_id patch_id new_len

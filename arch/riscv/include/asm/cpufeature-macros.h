@@ -57,4 +57,20 @@ static __always_inline bool riscv_has_extension_likely(const unsigned long ext)
 	return __riscv_has_extension_likely(STANDARD_EXT, ext);
 }
 
+static __always_inline bool riscv_ext_bootcfg_unlikely(const unsigned long ext,
+						       const unsigned long feat)
+{
+	compiletime_assert(ext < RISCV_ISA_EXT_MAX, "ext must be < RISCV_ISA_EXT_MAX");
+
+	return __riscv_has_extension_unlikely(STANDARD_EXT, ext | (feat << RISCV_BOOTCFG_SHIFT));
+}
+
+static __always_inline bool riscv_ext_bootcfg_likely(const unsigned long ext,
+						     const unsigned long feat)
+{
+	compiletime_assert(ext < RISCV_ISA_EXT_MAX, "ext must be < RISCV_ISA_EXT_MAX");
+
+	return __riscv_has_extension_likely(STANDARD_EXT, ext | (feat << RISCV_BOOTCFG_SHIFT));
+}
+
 #endif /* _ASM_CPUFEATURE_MACROS_H */

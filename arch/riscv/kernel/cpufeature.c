@@ -1327,6 +1327,14 @@ static bool riscv_cpufeature_patch_check(u16 id, u16 value)
 	return false;
 }
 
+static bool riscv_bootcfg_patch_check(u16 id, u16 value)
+{
+	if (!value)
+		return true;
+
+	return false;
+}
+
 static bool __init_or_module riscv_is_isa_ext_early_id(u16 id)
 {
 	switch (id) {
@@ -1375,6 +1383,11 @@ void __init_or_module riscv_cpufeature_patch_func(struct alt_entry *begin,
 			value = PATCH_ID_CPUFEATURE_VALUE(alt->patch_id);
 			if (!riscv_cpufeature_patch_check(id, value))
 				continue;
+
+			value = PATCH_ID_BOOTCFG_VALUE(alt->patch_id);
+			if (!riscv_bootcfg_patch_check(id, value))
+				continue;
+
 		} else if (id >= RISCV_VENDOR_EXT_ALTERNATIVES_BASE) {
 			if (early)
 				continue;
