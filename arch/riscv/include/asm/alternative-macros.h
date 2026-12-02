@@ -8,6 +8,7 @@
 #define PATCH_ID_BOOTCFG_VALUE(p)		(upper_16_bits(p) >> 12)
 
 #define RISCV_BOOTCFG_SHIFT			28
+#define RISCV_BOOTCFG_VSTATEOPT			0x1
 
 #ifdef __ASSEMBLER__
 

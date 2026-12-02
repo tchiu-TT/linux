@@ -40,6 +40,7 @@
 	_res;								\
 })
 
+extern bool riscv_v_vstate_opt;
 extern unsigned long riscv_v_vsize;
 int riscv_v_setup_vsize(void);
 bool insn_is_vector(u32 insn_buf);
@@ -67,6 +68,11 @@ static inline void riscv_v_flags_set(u32 flags)
 static __always_inline bool has_vector(void)
 {
 	return riscv_has_extension_unlikely(RISCV_ISA_EXT_ZVE32X);
+}
+
+static __always_inline bool has_vstate_opt(void)
+{
+	return riscv_ext_bootcfg_likely(RISCV_ISA_EXT_ZVE32X, RISCV_BOOTCFG_VSTATEOPT);
 }
 
 static __always_inline bool has_xtheadvector_no_alternatives(void)
@@ -113,6 +119,9 @@ static inline bool riscv_v_vstate_query(struct task_struct *tsk)
 
 static __always_inline void riscv_v_enable(void)
 {
+	if (has_vstate_opt())
+		return;
+
 	if (has_xtheadvector())
 		csr_set(CSR_SSTATUS, SR_VS_THEAD);
 	else
@@ -121,6 +130,9 @@ static __always_inline void riscv_v_enable(void)
 
 static __always_inline void riscv_v_disable(void)
 {
+	if (has_vstate_opt())
+		return;
+
 	if (has_xtheadvector())
 		csr_clear(CSR_SSTATUS, SR_VS_THEAD);
 	else
@@ -338,7 +350,8 @@ static inline void riscv_v_vstate_set_restore(struct task_struct *tsk)
 static inline void riscv_v_vstate_discard(void)
 {
 	if (current->thread.sr_vs > SR_INITIAL) {
-		riscv_v_vstate_set_restore(current);
+		if (!has_vstate_opt())
+			riscv_v_vstate_set_restore(current);
 		riscv_v_vstate_init(current);
 	}
 }
@@ -421,6 +434,7 @@ struct pt_regs;
 
 static inline int riscv_v_setup_vsize(void) { return -EOPNOTSUPP; }
 static __always_inline bool has_vector(void) { return false; }
+static __always_inline bool has_vstate_opt(void) { return false; }
 static __always_inline bool insn_is_vector(u32 insn_buf) { return false; }
 static __always_inline bool has_xtheadvector_no_alternatives(void) { return false; }
 static __always_inline bool has_xtheadvector(void) { return false; }

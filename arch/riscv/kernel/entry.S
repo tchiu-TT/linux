@@ -6,6 +6,7 @@
 
 #include <linux/init.h>
 #include <linux/linkage.h>
+#include <linux/stringify.h>
 
 #include <asm/alternative-macros.h>
 #include <asm/asm.h>
@@ -130,9 +131,9 @@
  * xtheadvector keeps its VS field at a different position in sstatus than
  * standard RVV. The helpers below pick the right encoding at boot.
  */
-.macro li_sr_sum_fs_vs reg
-	ALTERNATIVE(__stringify(li \reg, SR_SUM | SR_FS_VS),
-		__stringify(li \reg, SR_SUM | SR_FS_VS_THEAD; nop),
+.macro li_sr_vs reg
+	ALTERNATIVE(__stringify(li \reg, SR_VS),
+		__stringify(li \reg, SR_VS_THEAD),
 		THEAD_VENDOR_ID,
 		RISCV_VENDOR_EXT_ALTERNATIVES_BASE + RISCV_ISA_VENDOR_EXT_XTHEADVECTOR,
 		CONFIG_RISCV_ISA_V)
@@ -203,22 +204,36 @@ SYM_CODE_START(handle_exception)
 	 * Disable user-mode memory access as it should only be set in the
 	 * actual user copy routines.
 	 *
-	 * Disable the FPU/Vector to detect illegal usage of floating point
+	 * Disable the FPU to detect illegal usage of floating point
 	 * or vector in kernel space.
 	 */
-	li_sr_sum_fs_vs t0
 #ifdef CONFIG_64BIT
-	li t1, SR_ELP
-	or t0, t0, t1
+	li t0, SR_ELP | SR_SUM | SR_FS
+#else
+	li t0, SR_SUM | SR_FS
 #endif
 
 	REG_L s0, TASK_TI_USER_SP(tp)
+	li_sr_vs t1
+	ALTERNATIVE("or t0, t1, t0", __stringify(li t2, SR_VS_INITIAL), 0,
+		    (RISCV_BOOTCFG_VSTATEOPT << RISCV_BOOTCFG_SHIFT) | RISCV_ISA_EXT_ZVE32X,
+		    CONFIG_RISCV_ISA_V)
 	csrrc s1, CSR_STATUS, t0
 	andi s2, s1, SR_SPP
-	bnez s2, skip_save_user
+	bnez s2, .Lskip_user_status_update
 	save_user_sr_fs_vs s3, s4, s5, s1
 	save_userssp s2, s1
-skip_save_user:
+	/*
+	 * When has_vstate_opt() is true, we may enter the kernel space
+	 * with VS=OFF if the user space does not uses V, so enable it
+	 * here.
+	 */
+	ALTERNATIVE("j .Lskip_user_status_update", "and t3, t2, s1", 0,
+		    (RISCV_BOOTCFG_VSTATEOPT << RISCV_BOOTCFG_SHIFT) | RISCV_ISA_EXT_ZVE32X,
+		    CONFIG_RISCV_ISA_V)
+	bnez t3, .Lskip_user_status_update
+	csrs CSR_STATUS, t2
+.Lskip_user_status_update:
 	csrr s2, CSR_EPC
 	csrr s3, CSR_TVAL
 	csrr s4, CSR_CAUSE
@@ -269,7 +284,6 @@ skip_save_user:
 2:	jalr t1
 	j ret_from_exception
 3:
-
 	la t1, do_trap_unknown
 	j 2b
 SYM_CODE_END(handle_exception)
