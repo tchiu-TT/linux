@@ -52,6 +52,7 @@
 #define SR_XS_DIRTY	_AC(0x00018000, UL)
 
 #define SR_FS_VS	(SR_FS | SR_VS) /* Vector and Floating-Point Unit */
+#define SR_FS_VS_THEAD	(SR_FS | SR_VS_THEAD)
 
 #ifndef CONFIG_64BIT
 #define SR_SD		_AC(0x80000000, UL) /* FS/VS/XS dirty */

@@ -4,12 +4,14 @@
 
 #include <asm/vendor_extensions.h>
 
-#include <linux/types.h>
-
 /*
  * Extension keys must be strictly less than RISCV_ISA_VENDOR_EXT_MAX.
  */
 #define RISCV_ISA_VENDOR_EXT_XTHEADVECTOR		0
+
+#ifndef __ASSEMBLER__
+
+#include <linux/types.h>
 
 extern struct riscv_isa_vendor_ext_data_list riscv_isa_vendor_ext_list_thead;
 
@@ -44,4 +46,6 @@ static inline void disable_xtheadvector(void) { }
 #define THEAD_VLB_V_V16T0		".long	0x012028807\n\t"
 #define THEAD_VLB_V_V24T0		".long	0x012028c07\n\t"
 
-#endif
+#endif /* !__ASSEMBLER__ */
+
+#endif /* _ASM_RISCV_VENDOR_EXTENSIONS_THEAD_H */

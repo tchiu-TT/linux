@@ -16,6 +16,9 @@
 #include <asm/thread_info.h>
 #include <asm/asm-offsets.h>
 #include <asm/errata_list.h>
+#include <asm/vendorid_list.h>
+#include <asm/vendor_extensions.h>
+#include <asm/vendor_extensions/thead.h>
 #include <linux/sizes.h>
 
 	.section .irqentry.text, "ax"
@@ -125,6 +128,18 @@
 		CONFIG_RISCV_USER_CFI)
 .endm
 
+/*
+ * xtheadvector keeps its VS field at a different position in sstatus than
+ * standard RVV. The helpers below pick the right encoding at boot.
+ */
+.macro li_sr_sum_fs_vs reg
+	ALTERNATIVE(__stringify(li \reg, SR_SUM | SR_FS_VS),
+		__stringify(li \reg, SR_SUM | SR_FS_VS_THEAD; nop),
+		THEAD_VENDOR_ID,
+		RISCV_VENDOR_EXT_ALTERNATIVES_BASE + RISCV_ISA_VENDOR_EXT_XTHEADVECTOR,
+		CONFIG_RISCV_ISA_V)
+.endm
+
 SYM_CODE_START(handle_exception)
 	/*
 	 * If coming from userspace, preserve the user thread pointer and load
@@ -178,7 +193,7 @@ SYM_CODE_START(handle_exception)
 	 * Disable the FPU/Vector to detect illegal usage of floating point
 	 * or vector in kernel space.
 	 */
-	li t0, SR_SUM | SR_FS_VS
+	li_sr_sum_fs_vs t0
 #ifdef CONFIG_64BIT
 	li t1, SR_ELP
 	or t0, t0, t1
