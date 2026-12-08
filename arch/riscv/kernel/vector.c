@@ -195,7 +195,7 @@ bool riscv_v_first_use_handler(struct pt_regs *regs)
 		return false;
 
 	/* If V has been enabled then it is not the first-use trap */
-	if (riscv_v_vstate_query(regs))
+	if (riscv_v_vstate_query(current))
 		return false;
 
 	/* Get the instruction */
@@ -221,8 +221,8 @@ bool riscv_v_first_use_handler(struct pt_regs *regs)
 		return true;
 	}
 
-	riscv_v_vstate_on(regs);
-	riscv_v_vstate_set_restore(current, regs);
+	riscv_v_vstate_on(current);
+	riscv_v_vstate_set_restore(current);
 
 	return true;
 }

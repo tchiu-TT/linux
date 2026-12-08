@@ -57,7 +57,7 @@ static long compat_restore_fp_state(struct pt_regs *regs,
 	if (unlikely(err))
 		return err;
 
-	fstate_restore(current, regs);
+	fstate_restore(current);
 
 	/* We support no other extension state at this time. */
 	for (i = 0; i < ARRAY_SIZE(sc_fpregs->q.reserved); i++) {
@@ -80,7 +80,7 @@ static long compat_save_fp_state(struct pt_regs *regs,
 	struct __riscv_d_ext_state __user *state = &sc_fpregs->d;
 	size_t i;
 
-	fstate_save(current, regs);
+	fstate_save(current);
 	err = __copy_to_user(state, &current->thread.fstate, sizeof(*state));
 	if (unlikely(err))
 		return err;

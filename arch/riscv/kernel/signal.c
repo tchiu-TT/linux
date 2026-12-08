@@ -51,7 +51,7 @@ static long restore_fp_state(struct pt_regs *regs,
 	if (unlikely(err))
 		return err;
 
-	fstate_restore(current, regs);
+	fstate_restore(current);
 	return 0;
 }
 
@@ -61,7 +61,7 @@ static long save_fp_state(struct pt_regs *regs,
 	long err;
 	struct __riscv_d_ext_state __user *state = &sc_fpregs->d;
 
-	fstate_save(current, regs);
+	fstate_save(current);
 	err = __copy_to_user(state, &current->thread.fstate, sizeof(*state));
 	return err;
 }
@@ -78,7 +78,7 @@ static long save_v_state(struct pt_regs *regs, void __user *sc_vec)
 
 	if (!IS_ENABLED(CONFIG_RISCV_ISA_V) ||
 	    !((has_vector() || has_xtheadvector()) &&
-	    riscv_v_vstate_query(regs)))
+	    riscv_v_vstate_query(current)))
 		return 0;
 
 	/* Place state to the user's signal context space */
@@ -90,7 +90,7 @@ static long save_v_state(struct pt_regs *regs, void __user *sc_vec)
 	WARN_ON(!IS_ALIGNED((unsigned long)datap, 16));
 
 	get_cpu_vector_context();
-	riscv_v_vstate_save(&current->thread.vstate, regs);
+	riscv_v_vstate_save(current);
 	put_cpu_vector_context();
 
 	/* Copy everything of vstate but datap. */
@@ -124,7 +124,7 @@ static long __restore_v_state(struct pt_regs *regs, void __user *sc_vec)
 	 *  discarded vector state.
 	 */
 	preempt_disable();
-	riscv_v_vstate_set_restore(current, regs);
+	riscv_v_vstate_set_restore(current);
 	preempt_enable();
 
 	/* Copy everything of __sc_riscv_v_state except datap. */
@@ -260,8 +260,8 @@ static long restore_sigcontext(struct pt_regs *regs,
 
 			return 0;
 		case RISCV_V_MAGIC:
-			if (!(has_vector() || has_xtheadvector()) || !riscv_v_vstate_query(regs) ||
-			    size != riscv_v_sc_size)
+			if (!(has_vector() || has_xtheadvector()) ||
+			    !riscv_v_vstate_query(current) || size != riscv_v_sc_size)
 				return -EINVAL;
 
 			err = __restore_v_state(regs, sc_ext_ptr);
@@ -289,7 +289,7 @@ static size_t get_rt_frame_size(bool cal_all)
 	frame_size = sizeof(*frame);
 
 	if (has_vector() || has_xtheadvector()) {
-		if (cal_all || riscv_v_vstate_query(task_pt_regs(current)))
+		if (cal_all || riscv_v_vstate_query(current))
 			total_context_size += riscv_v_sc_size;
 	}
 

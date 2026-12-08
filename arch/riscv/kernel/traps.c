@@ -333,7 +333,7 @@ void do_trap_ecall_u(struct pt_regs *regs)
 		regs->orig_a0 = regs->a0;
 		regs->a0 = -ENOSYS;
 
-		riscv_v_vstate_discard(regs);
+		riscv_v_vstate_discard();
 
 		if (likely(syscall_enter_from_user_mode_randomize_stack(regs, &syscall))) {
 			if (syscall >= 0 && syscall < NR_syscalls) {

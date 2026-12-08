@@ -64,7 +64,7 @@ static int riscv_fpr_get(struct task_struct *target,
 	struct __riscv_d_ext_state *fstate = &target->thread.fstate;
 
 	if (target == current)
-		fstate_save(current, task_pt_regs(current));
+		fstate_save(current);
 
 	membuf_write(&to, fstate, offsetof(struct __riscv_d_ext_state, fcsr));
 	membuf_store(&to, fstate->fcsr);
@@ -102,7 +102,7 @@ static int riscv_vr_get(struct task_struct *target,
 	if (!(has_vector() || has_xtheadvector()))
 		return -EINVAL;
 
-	if (!riscv_v_vstate_query(task_pt_regs(target)))
+	if (!riscv_v_vstate_query(target))
 		return -ENODATA;
 
 	/*
@@ -111,7 +111,7 @@ static int riscv_vr_get(struct task_struct *target,
 	 */
 	if (target == current) {
 		get_cpu_vector_context();
-		riscv_v_vstate_save(&current->thread.vstate, task_pt_regs(current));
+		riscv_v_vstate_save(current);
 		put_cpu_vector_context();
 	}
 
@@ -226,7 +226,7 @@ static int riscv_vr_set(struct task_struct *target,
 	if (!(has_vector() || has_xtheadvector()))
 		return -EINVAL;
 
-	if (!riscv_v_vstate_query(task_pt_regs(target)))
+	if (!riscv_v_vstate_query(target))
 		return -ENODATA;
 
 	/* Copy rest of the vstate except datap */
@@ -256,7 +256,7 @@ static int riscv_vr_active(struct task_struct *target, const struct user_regset 
 	if (!(has_vector() || has_xtheadvector()))
 		return -ENODEV;
 
-	if (!riscv_v_vstate_query(task_pt_regs(target)))
+	if (!riscv_v_vstate_query(target))
 		return 0;
 
 	return regset->n;

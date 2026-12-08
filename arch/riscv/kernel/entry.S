@@ -103,10 +103,8 @@
  * Zero CSR_SSP at the same time for sanitization.
  */
 .macro save_userssp tmp, status
-	ALTERNATIVE("nops(4)",
+	ALTERNATIVE("nops(2)",
 		__stringify(				\
-		andi \tmp, \status, SR_SPP;		\
-		bnez \tmp, skip_ssp_save;		\
 		csrrw \tmp, CSR_SSP, x0;		\
 		REG_S \tmp, TASK_TI_USER_SSP(tp);	\
 		skip_ssp_save:),
@@ -138,6 +136,21 @@
 		THEAD_VENDOR_ID,
 		RISCV_VENDOR_EXT_ALTERNATIVES_BASE + RISCV_ISA_VENDOR_EXT_XTHEADVECTOR,
 		CONFIG_RISCV_ISA_V)
+.endm
+
+.macro save_user_sr_fs_vs fsr, vsr, tmp, status
+	srli \fsr, \status, SR_FS_SHIFT;
+	ALTERNATIVE(__stringify(srli \vsr, \status,  SR_VS_SHIFT),
+		__stringify(srli \vsr, \status, SR_VS_THEAD_SHIFT),
+		THEAD_VENDOR_ID,
+		RISCV_VENDOR_EXT_ALTERNATIVES_BASE + RISCV_ISA_VENDOR_EXT_XTHEADVECTOR,
+		CONFIG_RISCV_ISA_V)
+	li    \tmp,  TASK_THREAD_RA
+	andi \fsr, \fsr, SR_DIRTY
+	add \tmp, tp, \tmp
+	andi \vsr, \vsr, SR_DIRTY
+	sb \fsr, TASK_THREAD_SR_FS_RA(\tmp)
+	sb \vsr, TASK_THREAD_SR_VS_RA(\tmp)
 .endm
 
 SYM_CODE_START(handle_exception)
@@ -201,7 +214,11 @@ SYM_CODE_START(handle_exception)
 
 	REG_L s0, TASK_TI_USER_SP(tp)
 	csrrc s1, CSR_STATUS, t0
+	andi s2, s1, SR_SPP
+	bnez s2, skip_save_user
+	save_user_sr_fs_vs s3, s4, s5, s1
 	save_userssp s2, s1
+skip_save_user:
 	csrr s2, CSR_EPC
 	csrr s3, CSR_TVAL
 	csrr s4, CSR_CAUSE

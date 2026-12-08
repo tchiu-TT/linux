@@ -27,6 +27,14 @@
 #define SR_ELP		SR_SPELP
 #endif
 
+#define SR_OFF		_AC(0x00000000, UL)
+#define SR_INITIAL	_AC(0x00000001, UL)
+#define SR_CLEAN	_AC(0x00000002, UL)
+#define SR_DIRTY	_AC(0x00000003, UL)
+#define SR_VS_THEAD_SHIFT		23
+#define SR_VS_SHIFT			9
+#define SR_FS_SHIFT			13
+
 #define SR_FS		_AC(0x00006000, UL) /* Floating-point Status */
 #define SR_FS_OFF	_AC(0x00000000, UL)
 #define SR_FS_INITIAL	_AC(0x00002000, UL)

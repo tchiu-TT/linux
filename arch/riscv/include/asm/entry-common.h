@@ -16,7 +16,15 @@ static inline void arch_exit_to_user_mode_prepare(struct pt_regs *regs,
 		 * We are already called with irq disabled, so go without
 		 * keeping track of riscv_v_flags.
 		 */
-		riscv_v_vstate_restore(&current->thread.vstate, regs);
+		riscv_v_vstate_restore(current);
+	}
+
+	regs->status = (regs->status & ~SR_FS) | (current->thread.sr_fs << SR_FS_SHIFT);
+	if (has_xtheadvector()) {
+		regs->status = (regs->status & ~SR_VS_THEAD) |
+			       (current->thread.sr_vs << SR_VS_THEAD_SHIFT);
+	} else {
+		regs->status = (regs->status & ~SR_VS) | (current->thread.sr_vs << SR_VS_SHIFT);
 	}
 }
 

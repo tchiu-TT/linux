@@ -88,6 +88,8 @@ void asm_offsets(void)
 	OFFSET(TASK_THREAD_F30, task_struct, thread.fstate.f[30]);
 	OFFSET(TASK_THREAD_F31, task_struct, thread.fstate.f[31]);
 	OFFSET(TASK_THREAD_FCSR, task_struct, thread.fstate.fcsr);
+	OFFSET(TASK_THREAD_SR_VS, task_struct, thread.sr_vs);
+	OFFSET(TASK_THREAD_SR_FS, task_struct, thread.sr_fs);
 #ifdef CONFIG_STACKPROTECTOR
 	OFFSET(TSK_STACK_CANARY, task_struct, stack_canary);
 #endif
@@ -354,6 +356,14 @@ void asm_offsets(void)
 	);
 	DEFINE(TASK_THREAD_SUM_RA,
 		  offsetof(struct task_struct, thread.sum)
+		- offsetof(struct task_struct, thread.ra)
+	);
+	DEFINE(TASK_THREAD_SR_FS_RA,
+		  offsetof(struct task_struct, thread.sr_fs)
+		- offsetof(struct task_struct, thread.ra)
+	);
+	DEFINE(TASK_THREAD_SR_VS_RA,
+		  offsetof(struct task_struct, thread.sr_vs)
 		- offsetof(struct task_struct, thread.ra)
 	);
 

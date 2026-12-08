@@ -114,8 +114,8 @@ static void __riscv_flush_vector_context(void)
 		return;
 	}
 
-	riscv_v_vstate_save(&current->thread.vstate, task_pt_regs(current));
-	riscv_v_vstate_set_restore(current, task_pt_regs(current));
+	riscv_v_vstate_save(current);
+	riscv_v_vstate_set_restore(current);
 }
 
 #ifdef CONFIG_RISCV_ISA_V_PREEMPTIVE
@@ -216,7 +216,7 @@ asmlinkage void riscv_v_context_nesting_end(struct pt_regs *regs)
 	if (depth == 0) {
 		if (riscv_preempt_v_restore(current)) {
 			__riscv_v_vstate_restore(vstate, vstate->datap);
-			__riscv_v_vstate_clean(regs);
+			__riscv_v_vstate_or(regs->status, CLEAN);
 			riscv_preempt_v_reset_flags();
 		}
 		riscv_preempt_v_clear_dirty(current);

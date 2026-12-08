@@ -146,12 +146,12 @@ void start_thread(struct pt_regs *regs, unsigned long pc,
 {
 	regs->status = SR_PIE;
 	if (has_fpu()) {
-		regs->status |= SR_FS_INITIAL;
+		current->thread.sr_fs = SR_INITIAL;
 		/*
 		 * Restore the initial value to the FP register
 		 * before starting the user program.
 		 */
-		fstate_restore(current, regs);
+		fstate_restore(current);
 	}
 	regs->epc = pc;
 	regs->sp = sp;
@@ -189,13 +189,13 @@ void flush_thread(void)
 	 *	frm: round to nearest, ties to even (IEEE default)
 	 *	fflags: accrued exceptions cleared
 	 */
-	fstate_off(current, task_pt_regs(current));
+	fstate_off(current);
 	memset(&current->thread.fstate, 0, sizeof(current->thread.fstate));
 #endif
 #ifdef CONFIG_RISCV_ISA_V
 	/* Reset vector state */
 	riscv_v_vstate_ctrl_init(current);
-	riscv_v_vstate_off(task_pt_regs(current));
+	riscv_v_vstate_off(current);
 	kfree(current->thread.vstate.datap);
 	memset(&current->thread.vstate, 0, sizeof(struct __riscv_v_ext_state));
 	clear_tsk_thread_flag(current, TIF_RISCV_V_DEFER_RESTORE);
@@ -215,7 +215,7 @@ void arch_release_task_struct(struct task_struct *tsk)
 
 int arch_dup_task_struct(struct task_struct *dst, struct task_struct *src)
 {
-	fstate_save(src, task_pt_regs(src));
+	fstate_save(src);
 	*dst = *src;
 	/* clear entire V context, including datap for a new task */
 	memset(&dst->thread.vstate, 0, sizeof(struct __riscv_v_ext_state));
@@ -269,7 +269,7 @@ int copy_thread(struct task_struct *p, const struct kernel_clone_args *args)
 
 		*childregs = *(current_pt_regs());
 		/* Turn off status.VS */
-		riscv_v_vstate_off(childregs);
+		riscv_v_vstate_off(p);
 		if (usp) /* User fork */
 			childregs->sp = usp;
 		/* if needed, set new ssp */

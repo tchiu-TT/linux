@@ -85,29 +85,29 @@ static __always_inline bool has_xtheadvector(void)
 		return false;
 }
 
-static inline void __riscv_v_vstate_clean(struct pt_regs *regs)
+static inline void __riscv_v_vstate_clean(struct task_struct *tsk)
 {
-	regs->status = __riscv_v_vstate_or(regs->status, CLEAN);
+	tsk->thread.sr_vs = SR_CLEAN;
 }
 
-static inline void __riscv_v_vstate_dirty(struct pt_regs *regs)
+static inline void __riscv_v_vstate_dirty(struct task_struct *tsk)
 {
-	regs->status = __riscv_v_vstate_or(regs->status, DIRTY);
+	tsk->thread.sr_vs = SR_DIRTY;
 }
 
-static inline void riscv_v_vstate_off(struct pt_regs *regs)
+static inline void riscv_v_vstate_off(struct task_struct *tsk)
 {
-	regs->status = __riscv_v_vstate_or(regs->status, OFF);
+	tsk->thread.sr_vs = SR_OFF;
 }
 
-static inline void riscv_v_vstate_on(struct pt_regs *regs)
+static inline void riscv_v_vstate_on(struct task_struct *tsk)
 {
-	regs->status = __riscv_v_vstate_or(regs->status, INITIAL);
+	tsk->thread.sr_vs = SR_INITIAL;
 }
 
-static inline bool riscv_v_vstate_query(struct pt_regs *regs)
+static inline bool riscv_v_vstate_query(struct task_struct *tsk)
 {
-	return !__riscv_v_vstate_check(regs->status, OFF);
+	return !!(tsk->thread.sr_vs);
 }
 
 static __always_inline void riscv_v_enable(void)
@@ -300,40 +300,41 @@ static inline void __riscv_v_vstate_discard(void)
 	riscv_v_disable();
 }
 
-static inline void riscv_v_vstate_discard(struct pt_regs *regs)
+static inline void riscv_v_vstate_discard(void)
 {
-	if (riscv_v_vstate_query(regs)) {
+	if (riscv_v_vstate_query(current)) {
 		__riscv_v_vstate_discard();
-		__riscv_v_vstate_dirty(regs);
+		__riscv_v_vstate_dirty(current);
 	}
 }
 
-static inline void riscv_v_vstate_save(struct __riscv_v_ext_state *vstate,
-				       struct pt_regs *regs)
+static inline void riscv_v_vstate_save(struct task_struct *tsk)
 {
-	if (__riscv_v_vstate_check(regs->status, DIRTY)) {
+	struct __riscv_v_ext_state *vstate = &tsk->thread.vstate;
+
+	if (tsk->thread.sr_vs == SR_DIRTY) {
 		__riscv_v_vstate_save(vstate, vstate->datap);
-		__riscv_v_vstate_clean(regs);
+		__riscv_v_vstate_clean(tsk);
 	}
 }
 
-static inline void riscv_v_vstate_restore(struct __riscv_v_ext_state *vstate,
-					  struct pt_regs *regs)
+static inline void riscv_v_vstate_restore(struct task_struct *tsk)
 {
+	struct __riscv_v_ext_state *vstate = &tsk->thread.vstate;
+
 	WARN_ON_ONCE(preemptible());
 
-	if (riscv_v_vstate_query(regs)) {
+	if (riscv_v_vstate_query(tsk)) {
 		__riscv_v_vstate_restore(vstate, vstate->datap);
-		__riscv_v_vstate_clean(regs);
+		__riscv_v_vstate_clean(tsk);
 	}
 }
 
-static inline void riscv_v_vstate_set_restore(struct task_struct *task,
-					      struct pt_regs *regs)
+static inline void riscv_v_vstate_set_restore(struct task_struct *tsk)
 {
-	if (riscv_v_vstate_query(regs)) {
-		set_tsk_thread_flag(task, TIF_RISCV_V_DEFER_RESTORE);
-		riscv_v_vstate_on(regs);
+	if (riscv_v_vstate_query(tsk)) {
+		set_tsk_thread_flag(tsk, TIF_RISCV_V_DEFER_RESTORE);
+		riscv_v_vstate_on(tsk);
 	}
 }
 
@@ -376,8 +377,6 @@ static inline bool riscv_preempt_v_started(struct task_struct *task) { return fa
 static inline void __switch_to_vector(struct task_struct *prev,
 				      struct task_struct *next)
 {
-	struct pt_regs *regs;
-
 	if (riscv_preempt_v_started(prev)) {
 		if (!(current->thread.riscv_v_flags & RISCV_V_CTX_DEPTH_MASK)) {
 			/* Voluntary schedule(): nesting_end closed any dirty. */
@@ -390,8 +389,7 @@ static inline void __switch_to_vector(struct task_struct *prev,
 			riscv_preempt_v_clear_dirty(prev);
 		}
 	} else {
-		regs = task_pt_regs(prev);
-		riscv_v_vstate_save(&prev->thread.vstate, regs);
+		riscv_v_vstate_save(prev);
 	}
 
 	if (riscv_preempt_v_started(next)) {
@@ -402,7 +400,7 @@ static inline void __switch_to_vector(struct task_struct *prev,
 			riscv_preempt_v_set_restore(next);
 		}
 	} else {
-		riscv_v_vstate_set_restore(next, task_pt_regs(next));
+		riscv_v_vstate_set_restore(next);
 	}
 }
 
@@ -419,21 +417,21 @@ static __always_inline bool insn_is_vector(u32 insn_buf) { return false; }
 static __always_inline bool has_xtheadvector_no_alternatives(void) { return false; }
 static __always_inline bool has_xtheadvector(void) { return false; }
 static inline bool riscv_v_first_use_handler(struct pt_regs *regs) { return false; }
-static inline bool riscv_v_vstate_query(struct pt_regs *regs) { return false; }
+static inline bool riscv_v_vstate_query(struct task_struct *task) { return false; }
 static inline bool riscv_v_vstate_ctrl_user_allowed(void) { return false; }
 #define riscv_v_vsize (0)
-#define riscv_v_vstate_discard(regs)		do {} while (0)
-#define riscv_v_vstate_save(vstate, regs)	do {} while (0)
-#define riscv_v_vstate_restore(vstate, regs)	do {} while (0)
+#define riscv_v_vstate_discard()		do {} while (0)
+#define riscv_v_vstate_save(tsk)		do {} while (0)
+#define riscv_v_vstate_restore(tsk)		do {} while (0)
 #define __switch_to_vector(__prev, __next)	do {} while (0)
-#define riscv_v_vstate_off(regs)		do {} while (0)
-#define riscv_v_vstate_on(regs)			do {} while (0)
+#define riscv_v_vstate_off(tsk)			do {} while (0)
+#define riscv_v_vstate_on(tsk)			do {} while (0)
 #define riscv_v_thread_free(tsk)		do {} while (0)
 #define  riscv_v_setup_ctx_cache()		do {} while (0)
 #define riscv_v_thread_alloc(tsk)		do {} while (0)
 #define get_cpu_vector_context()		do {} while (0)
 #define put_cpu_vector_context()		do {} while (0)
-#define riscv_v_vstate_set_restore(task, regs)	do {} while (0)
+#define riscv_v_vstate_set_restore(tsk)		do {} while (0)
 
 #endif /* CONFIG_RISCV_ISA_V */
 
